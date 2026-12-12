@@ -1,0 +1,113 @@
+{
+  "deployer": "0xbf0c0f6571c562d40f75044672bf8100fd2cc37f",
+  "txs": [
+    {
+      "kind": "withdraw-old-policy",
+      "tx": "0xb69e49c339b81a97e65e992a46ab450d2bc2680882e4723bd4cde3a157b76e15",
+      "status": 1,
+      "gasUsed": 32617,
+      "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+    },
+    {
+      "kind": "create",
+      "tx": "0xbce53891b08442e81537ea182376acd0fc08e0e49a28c986f0a54e22c62fcc09",
+      "status": 1,
+      "gasUsed": 352414,
+      "contract": "0x5bd8b170eea3377a14e86f48e330383313ab426a"
+    },
+    {
+      "kind": "create",
+      "tx": "0xcaedc71e33bb0e5444cf13451c39527deeb85faa4aadd6a15b980f8b71847474",
+      "status": 1,
+      "gasUsed": 1502659,
+      "contract": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setTargetAllowed",
+      "tx": "0xb2a1ee279fc90591933a5155ee67ff5efa59e70eb492a013a7781c6b30b7eca4",
+      "status": 1,
+      "gasUsed": 47894,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setSelectorAllowed",
+      "tx": "0x2448267119317a48a230d8bf30c6069330fef412844c8d8aad079b206575dbc7",
+      "status": 1,
+      "gasUsed": 48654,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setSelectorAllowed",
+      "tx": "0xc01fe655f3727ed41ec50b69b6ddb253cce9263513b5243d24fcfb0bd8e5d7f0",
+      "status": 1,
+      "gasUsed": 48654,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setGasCap",
+      "tx": "0x3d48bdd6ca439bc3b81d163b62c328085e69213d4d738a89cbfe53c30ae14c9f",
+      "status": 1,
+      "gasUsed": 69472,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setMaxValue",
+      "tx": "0x2ab89a71eeb2a8a19cee4095420febc7ce077efd12272da9a6847d26d15d5237",
+      "status": 1,
+      "gasUsed": 26898,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setCooldown",
+      "tx": "0xc66bd8c30f916e4af48fe0cb91552809801ceb52b21bc5edad69753f544b44d6",
+      "status": 1,
+      "gasUsed": 26887,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setQuota",
+      "tx": "0xb4566ec202fc17c61ef6372094f52a17cc654255440dc24c39922b91156784b8",
+      "status": 1,
+      "gasUsed": 47778,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setQuota",
+      "tx": "0xb6855f807c94a8270bd531227e1cc6f924e614896f9366e28c96911b8220ef5d",
+      "status": 1,
+      "gasUsed": 47778,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "config:setVoucherConfig",
+      "tx": "0x9350f96caba2fb5acb3add979b2392b489623fd4a2d80b7b9cacec06cca73146",
+      "status": 1,
+      "gasUsed": 47727,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "registry:setMaxGasPrice",
+      "tx": "0xea75d33eee6b8df02d6db20f3ccc85fcc708c421530db35889c2a0e6438d4b76",
+      "status": 1,
+      "gasUsed": 62736,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    },
+    {
+      "kind": "registry:fundAndLock",
+      "tx": "0x11ebc27be6e205e9d319c3084fc33c642a72dd62c06ff6f1517ffe9e26000109",
+      "status": 1,
+      "gasUsed": 76971,
+      "to": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab"
+    }
+  ],
+  "app": "0x5bd8b170eea3377a14e86f48e330383313ab426a",
+  "policy": "0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab",
+  "lockWei": 1500000000000000,
+  "registryCapWei": 2000000000,
+  "registryState": {
+    "maxGasPriceOf": 2000000000,
+    "lockedBalanceOf": 1500000000000000,
+    "policyLockedBalance": 1500000000000000
+  },
+  "deployerBalanceAfter": 704931000000000
+}

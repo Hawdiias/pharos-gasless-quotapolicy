@@ -1,0 +1,313 @@
+{
+  "chain": 688689,
+  "roles": {
+    "deployer": "0xbf0c0f6571c562d40f75044672bf8100fd2cc37f",
+    "A": "0xc5e943f32be35e3dfb54df5b7fe7d68ef2abc9ac",
+    "B": "0x80219552e1b6452ddbdc0ea9884da9456a5da89c",
+    "C": "0xbcd6a2b7a9aad500c7044ef596ff9f4b38098754"
+  },
+  "cases": [
+    {
+      "case": "control_B_accept7",
+      "expect": "status 1; B quota -0.0002 PHRS; B balance unchanged (sponsor paid)",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryA1_C_spoofs_A_voucher",
+      "expect": "denied (status 0 or submission rejected); A and B quotas untouched",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryA2_B_bad_target",
+      "expect": "denied; quotas untouched",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryA3_B_bad_selector",
+      "expect": "denied; quotas untouched",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryA4_B_over_cap_gas",
+      "expect": "denied; quotas untouched",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryB1_B_app_revert",
+      "expect": "status 0 (app revert) BUT B quota -0.0002 PHRS and payer charged; B balance unchanged",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "boundaryB2_B_direct_willpay",
+      "expect": "status 1; B quota -0.0002 PHRS; B paid this tx's gas itself",
+      "tx": "0xedc930a31f8d70f81fc1de04c5bd72e6e07fc6db184b705eb460ba21ec7796a2",
+      "status": 1,
+      "gasUsed": 78390,
+      "payer": null,
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": -200000000000000,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 78390000000000,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    },
+    {
+      "case": "control_B_accept3_after_boundaries",
+      "expect": "status 1; B quota -0.0002 PHRS; B balance unchanged",
+      "tx": null,
+      "error": "submission rejected: RPC eth_sendRawTransaction failed: {'code': -32600, 'message': 'errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH'}",
+      "quotaDelta": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "senderPaidWei": {
+        "deployer": 0,
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "policyBalDelta": 0
+    }
+  ],
+  "policy": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7",
+  "app": "0x89ba429d813e752600fe55c0e3fdd736a118f420",
+  "finalSnapshot": {
+    "bal": {
+      "deployer": 2644070000000000,
+      "A": 300000000000000,
+      "B": 1921610000000000,
+      "C": 600000000000000
+    },
+    "quota": {
+      "deployer": 0,
+      "A": 10000000000000000,
+      "B": 9800000000000000,
+      "C": 0
+    },
+    "policyBal": 2000000000000000
+  },
+  "warmup": {
+    "payer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+    "target": "FaucetSponsor.currentPeriod()",
+    "valid": {
+      "tx": "0xd20fad2767151d959e517411ab390c3ad60983144b1d21ef59d97bc279fb7834",
+      "status": 1,
+      "gasUsed": 60527,
+      "senderPaidWei": 0
+    },
+    "rejected": {
+      "tx": "0xefd87b782823d05d3cd7a2fd344757b305deb66f0757950877f7d5fe6bbbe844",
+      "status": 0,
+      "gasUsed": 31070,
+      "senderPaidWei": 31070000000000,
+      "note": "gasLimit 15,000,000 would reserve 0.015 PHRS > remaining allowance; rejected-but-included, fee charged to sender"
+    },
+    "allowanceAfter": {
+      "remainingWei": 9880000000000000,
+      "period": 20794
+    },
+    "roleFunding": [
+      {
+        "role": "A",
+        "tx": "0xc619e3c8394a5cffbfb7d4627f1637900d005052b0e8af5f738de5233c4d405f",
+        "amountWei": 300000000000000
+      },
+      {
+        "role": "B",
+        "tx": "0xdd3ff5761b786453d2a897edf368792cfa8036a4576b34e7f58a5966ad948319",
+        "amountWei": 2000000000000000
+      },
+      {
+        "role": "C",
+        "tx": "0x724ed2b54bd986e8b7d037b72465e5fe1c7baeee9c2835883e3aefba91b4c3fd",
+        "amountWei": 600000000000000
+      }
+    ]
+  },
+  "deployment": {
+    "method": "python driver over tools/sponsored_tx.py primitives (forge script is incompatible with this RPC: PARAM_VERIFY_ERROR on block queries)",
+    "policy": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7",
+    "app": "0x89ba429d813e752600fe55c0e3fdd736a118f420",
+    "txs": [
+      {
+        "kind": "create",
+        "tx": "0xc246b2e0c1b189c9e7956e659f9e6f1f5e0b83b66b7896f323a8bba51a2146e6",
+        "status": 1,
+        "gasUsed": 352414,
+        "contract": "0x89ba429d813e752600fe55c0e3fdd736a118f420"
+      },
+      {
+        "kind": "create",
+        "tx": "0xcdbd139fc7df5772927ba67af56adf16a2a4f15c711908a85e10ffa0b7e77685",
+        "status": 1,
+        "gasUsed": 1260166,
+        "contract": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x524755781efeb09d9348645102a588f2604ad17af39ffc60e4863e28959d9371",
+        "status": 1,
+        "gasUsed": 22686,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x414a012bda56e4c15333b8e551b595b51df1e6afd1e9c3a65f62f96670742797",
+        "status": 1,
+        "gasUsed": 47882,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x58c7d28ba69289c59fc2cfa02c7f36f789bb4e7d7b89fd46c2b4338e3c27ded1",
+        "status": 1,
+        "gasUsed": 48575,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x23d7c9bd10be5c593f527b9c792a25c6bb564f54f2119eb5f158bb2c393fedbf",
+        "status": 1,
+        "gasUsed": 48575,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x9e6b6bd9e65317cae101e5e33c7451eff2516d41ebc059992b9800cbfec6c26a",
+        "status": 1,
+        "gasUsed": 69472,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0xc3924f16da70cdb34431332dca02a587229413d02c7c6b60fdf54886927a4ebd",
+        "status": 1,
+        "gasUsed": 26898,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x5651b38b63c26586a9c90a575b27aa8e89188372dbfbc551082b16b3a87c3bd8",
+        "status": 1,
+        "gasUsed": 26909,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x6697294a6e66190ae7c4d3d45e8e2ec2aa4cbca75f4311b8588fbb66af59c205",
+        "status": 1,
+        "gasUsed": 47778,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x80a02747fbf457ef1d1d2ca3e3c4b06c30a18521570eb8d9e7774a576df50cab",
+        "status": 1,
+        "gasUsed": 47778,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      },
+      {
+        "kind": "call",
+        "tx": "0x3970df775074a6eed1d5efafb9b19b1b60dd3708efb3f5296d7c68c3a8a5ea20",
+        "status": 1,
+        "gasUsed": 47727,
+        "to": "0x5f05a462057e7102fb967cbe5dff644b0ed8a5f7"
+      }
+    ],
+    "fundWei": 2000000000000000
+  },
+  "blocker": "All 0x53 submissions naming QuotaPolicy as payer were rejected at submission with errcode 165 TX_SPONSOR_GASPRICE_TOO_HIGH. Diagnosis: the protocol takes the payer's gas-price cap from the Sponsor Registry, not from a getter on the payer (FaucetSponsor has no maxGasPrice() getter); QuotaPolicy is not registered and has lockedBalanceOf == 0, so its effective cap is 0. A zero-price resubmission passed the cap check and failed instead on the base-fee check. Conclusion: a custom payer must integrate with the Registry (register + lock funds + set max gas price, the reference sponsors' fundAndLock flow) before the protocol accepts it."
+}

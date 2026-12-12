@@ -1,0 +1,147 @@
+# QuotaPolicy — a budget-protecting sponsor policy for Pharos gasless transactions
+
+**Track 1 — Custom `willPay` Policy Contract** · Pharos "Build Gasless" Developer Challenge
+Built by **hawdiias** on Pharos Atlantic Testnet (chain ID 688689).
+
+Pharos lets a contract pay the gas for other people's transactions through
+native sponsored transactions (type `0x53`). That is powerful — and dangerous
+for the sponsor: anyone who can get your contract to say "yes" can drain its
+balance one inflated gas limit at a time. `QuotaPolicy` is the contract that
+says yes or no. It implements the challenge's `willPay(PaymentContext)` policy
+hook with layered budget protection, and it writes an event for **every**
+decision, so its behaviour can be audited from receipts alone.
+
+## What the policy enforces
+
+| Layer | Rule | Denial code |
+|---|---|---|
+| Quota allocation | Only accounts with a quota allocation can be sponsored at all (zero-quota accounts — the challenge's "Account C" role — are always denied) | `NO_QUOTA` |
+| Target allowlist | Sponsored calls may only reach approved contracts | `TARGET_NOT_ALLOWED` |
+| Selector allowlist | …and only approved functions on those contracts | `SELECTOR_NOT_ALLOWED` |
+| Value cap | Sponsored calls carry at most `maxValue` PHRS (default 0) | `VALUE_NOT_ALLOWED` |
+| Per-call gas cap | Gas limit and fee cap are both capped, so an inflated gas limit can't lock up the budget — this is exactly how the reference FaucetSponsor rejects requests on Atlantic | `GAS_CAP` |
+| Worst-case quota accounting | An approval reserves `gasLimit × maxFeePerGas` against the sender's quota (the reference sponsor's rule); if that exceeds the remaining quota, the call is denied | `COST_OVER_QUOTA` |
+| Cooldown | Optional minimum interval between one account's sponsored calls | `COOLDOWN` |
+| Voucher verification | Optional: `payerData` must carry an unexpired EIP-191 voucher from a trusted signer, bound to (sender, target, selector, expiry, this contract, chain) — a voucher issued for one account/context cannot be replayed by another | `VOUCHER_INVALID` |
+
+A denial is pure: it returns `false`, emits `SponsorshipDenied`, and never
+touches any account's quota.
+
+## How it maps to the challenge's three fee rules
+
+1. **Approved → sponsor pays.** `willPay` returns true; the reserved worst-case
+   cost is deducted from the sender's quota; the payer (this contract) pays the
+   fee from its own PHRS balance.
+2. **Application revert → quota still consumed, payer still charged.** The
+   policy's approval is recorded *before* the app call runs. If the app then
+   reverts (the demo app reverts on `accept(0)`, like the challenge's reference
+   application), the quota deduction stands — demonstrated in the tests and in
+   the on-chain rehearsal, boundary case B1.
+3. **Rejected but included → sender may be charged.** A denied request returns
+   false without consuming quota; if the transaction is nevertheless included,
+   the protocol charges the sender — demonstrated in boundary set A.
+
+## Repository layout
+
+```
+src/IPaymentContext.sol   the 8-field PaymentContext + IWillPay interface
+src/QuotaPolicy.sol       the policy contract (this is the deliverable)
+src/DemoApp.sol           demo target: accept(n>0) succeeds, accept(0) reverts
+test/QuotaPolicy.t.sol    14 Foundry unit tests, zero external dependencies
+script/Deploy.s.sol       deployment + rehearsal configuration
+tools/sponsored_tx.py     dependency-free type-0x53 builder/signer/submitter
+tools/rehearse.py         full on-chain proof flow (deploy → activate → cases)
+SUBMISSION_PROOF.md       account/quota snapshots, tx hashes, fee attribution
+```
+
+## The type-0x53 format (reverse-engineered, verified on-chain)
+
+The guide names the transaction type but not its wire format, and the
+reference sponsors are not source-verified on the explorer — so the format was
+recovered from live Atlantic transactions and **proven by ecrecover**: the
+sighash reconstruction below recovers the real sender of tx
+`0x0a8de4509bf86c3f62e23668287d95c62336f1812935018d70d73ff7bfbf8b27`.
+
+```
+sighash = keccak256(0x53 || rlp([chainId, nonce, maxPriorityFeePerGas,
+    maxFeePerGas, gasLimit, to, value, data, accessList, payer, payerData]))
+signed  = 0x53 || rlp([...same fields..., v, r, s])   # submitted via eth_sendRawTransaction
+```
+
+`tools/sponsored_tx.py` implements this (plus Keccak-256 and secp256k1) in
+pure Python stdlib — no pip installs — and self-tests its crypto on import.
+One operational note: a **fresh Atlantic address cannot send sponsored
+transactions until it has been funded once** (the node answers
+`INVALID_ACCOUNT_ADDRESS`); the rehearsal therefore activates every role with
+a small transfer first, mirroring how the challenge accounts arrive
+pre-activated with a diagnostic balance.
+
+> **Interface note.** The guide specifies `willPay(PaymentContext)` with 8
+> fields but does not publish the field layout. The layout in
+> `IPaymentContext.sol` mirrors the values observable in a type-0x53
+> transaction (payer, sender, target, selector, value, gasLimit,
+> maxFeePerGas, payerData) and is isolated in that one file so the canonical
+> layout can be dropped in without touching the policy logic.
+
+## Run the unit tests
+
+```bash
+forge test
+# 14 passed — approvals, every denial path, cooldown, voucher accept/reject,
+# and the revert-consumes-quota accounting rule.
+```
+
+## Reproduce the on-chain proof (Atlantic Testnet)
+
+You need: Foundry, Python 3, and a key file with four testnet roles
+(`deployer`, `A`, `B`, `C`) — the deployer funds everything, so give it a
+little test PHRS first (public Atlantic faucets, e.g.
+<https://faucet.trade/pharos-atlantic-testnet-phrs-faucet>). Keys never leave
+the file; the repo ships only `.env.example`.
+
+```bash
+python3 tools/rehearse.py --keys /path/to/roles.json
+```
+
+The script deploys `DemoApp` + `QuotaPolicy`, activates the roles, then runs:
+
+- **Control** — B's legitimate sponsored call (`accept(7)`): succeeds, sponsor pays.
+- **Boundary A** — C presents a voucher issued for A (identity spoof via
+  `payerData`); B calls a non-allowlisted target; B calls a non-allowlisted
+  selector; B requests a 15,000,000 gas limit. All denied, no quota touched.
+- **Boundary B** — B's sponsored `accept(0)` reverts at the app layer: quota is
+  still consumed and the payer is charged; B then calls `willPay` directly,
+  self-paid; a final B control call proves legitimate quota survived it all.
+
+Every case prints its transaction hash and reconciles balances + quotas
+before/after; the full run is written to `rehearsal-results.json` and
+summarised in `SUBMISSION_PROOF.md`.
+
+## Status
+
+Unit tests: **14/14 passing**. QuotaPolicy v2 is deployed on Atlantic at
+`0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab` with Sponsor Registry
+integration (2 gwei cap, ~0.004163 PHRS locked — below the registry water
+level, so organizer funding is requested to run boundaries against the
+custom policy itself).
+
+**Step 2 boundary verification (2026-12-13)** against ChallengeSponsor
+`0xfa219F1493D5ee63cEbC266327E40F0A299D431B` with the assigned A/B/C pack
+accounts — full record in `SUBMISSION_PROOF.md` §9 and
+`step2-exercise-results.json`:
+
+- **C zero-quota decline** `run(1)`: tx
+  `0xedcc5405be64bba73de54346e72769f1dd0bd64bb3ded5a8c3af7587e83beaa8`
+  (block 34,507,007, status 0, no QuotaReserved log, quota delta 0, C paid
+  its own gas).
+- **B clean control** `run(1)`: tx
+  `0x1222779648617ac0b88240b4aa580154943480f590a0f67f191bd790f6b690f0`
+  (block 34,507,062, status 1, B quota 0.01 → 0.00985 PROS, sender paid 0).
+- **A revert-burn** `run(0)`: tx
+  `0xf593ddf98237ca54802857667edd87fa6cc6692aab3eadf4a09a5ad1e3c306c5`
+  (block 34,507,110, status 0 ZeroInput, A quota 0.02 → 0.01985 PROS,
+  sender paid 0 — approved-then-reverted still burns quota).
+
+## License
+
+MIT

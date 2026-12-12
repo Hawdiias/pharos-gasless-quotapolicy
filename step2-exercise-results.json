@@ -1,0 +1,102 @@
+{
+  "cases": [
+    {
+      "account": "C",
+      "block": 34507007,
+      "case": "challenge01_C_zero_quota_decline",
+      "gasUsed": 28612,
+      "logs": 0,
+      "quotaDeltaWei": {
+        "A": 0,
+        "B": 0,
+        "C": 0
+      },
+      "reading": "decline: no QuotaReserved log, budget unchanged, sender paid own gas",
+      "runArg": 1,
+      "senderPaidWei": 28612000000000,
+      "status": 0,
+      "tx": "0xedcc5405be64bba73de54346e72769f1dd0bd64bb3ded5a8c3af7587e83beaa8",
+      "type": "0x53"
+    },
+    {
+      "account": "B",
+      "block": 34507062,
+      "case": "challenge01_B_control",
+      "gasUsed": 34266,
+      "logs": 1,
+      "quotaDeltaWei": {
+        "A": 0,
+        "B": -150000000000000,
+        "C": 0
+      },
+      "reading": "approved control: QuotaReserved log, B budget -reservation, sender paid 0",
+      "runArg": 1,
+      "senderPaidWei": 0,
+      "status": 1,
+      "tx": "0x1222779648617ac0b88240b4aa580154943480f590a0f67f191bd790f6b690f0",
+      "type": "0x53"
+    },
+    {
+      "account": "A",
+      "block": 34507110,
+      "case": "challenge02_A_revert_burn",
+      "gasUsed": 34233,
+      "logs": 1,
+      "quotaDeltaWei": {
+        "A": -150000000000000,
+        "B": 0,
+        "C": 0
+      },
+      "reading": "approved then target reverted (ZeroInput): QuotaReserved log present, A budget -reservation, sender paid 0; hash recovered by block scan after RPC disconnect crashed the runner post-broadcast",
+      "runArg": 0,
+      "senderPaidWei": 0,
+      "status": 0,
+      "tx": "0xf593ddf98237ca54802857667edd87fa6cc6692aab3eadf4a09a5ad1e3c306c5",
+      "type": "0x53"
+    }
+  ],
+  "final": {
+    "balanceWei": {
+      "A": 19979000000000000,
+      "B": 19979000000000000,
+      "C": 19950388000000000
+    },
+    "nonce": {
+      "A": 2,
+      "B": 2,
+      "C": 2
+    },
+    "remainingWei": {
+      "A": 19850000000000000,
+      "B": 9850000000000000,
+      "C": 0
+    }
+  },
+  "method": "own-code (repo/tools/sponsored_tx.py primitives via step2_exercises.py); official kit execution blocked by runtime execution-risk check despite Diaz approval 2026-12-13 00:07 WIB",
+  "preflight": {
+    "balanceWei": {
+      "A": 19979000000000000,
+      "B": 19979000000000000,
+      "C": 19979000000000000
+    },
+    "block": 34506940,
+    "challengeSponsorLockedWei": 409994210928000000000,
+    "challengeSponsorMaxGasPriceWei": 20000000000,
+    "nonce": {
+      "A": 1,
+      "B": 1,
+      "C": 1
+    },
+    "remainingWei": {
+      "A": 20000000000000000,
+      "B": 10000000000000000,
+      "C": 0
+    },
+    "rpcGasPriceWei": 10000000000
+  },
+  "txParams": {
+    "gasLimit": 150000,
+    "maxFeePerGasWei": 1000000000,
+    "reservationWeiPerApproved": 150000000000000
+  }
+}
