@@ -16,18 +16,17 @@ interface Vm {
     function stopBroadcast() external;
 }
 
-/// @notice Deploys DemoApp + QuotaPolicy to Pharos Atlantic and applies the
-///         rehearsal configuration:
-///         - DemoApp allowlisted (accept + ping selectors; setMessage is not)
-///         - per-call gas cap 1,000,000 gas / 2 gwei, max value 0, no cooldown
-///         - ROLE_A and ROLE_B receive fixed quotas; ROLE_C gets none
-///         - vouchers required, signed by VOUCHER_SIGNER (default: deployer)
-///         - Sponsor Registry integration (the step that makes the protocol
-///           accept the policy as a type-0x53 payer at all): the gas-price
-///           cap is set in the Registry (REGISTRY_CAP_WEI, default 2 gwei)
-///           and FUND_WEI is locked there via fundAndLock — mirroring the
-///           reference sponsors' setup (theirs: 20 gwei cap, 1,000 PHRS).
-///         Run via tools/rehearse.py, or manually:
+/// @notice Deploys QuotaPolicy v3 to Pharos Atlantic in ONE transaction:
+///         the constructor allowlists the demo target (accept + ping;
+///         setMessage stays off), sets caps (1,000,000 gas / 2 gwei,
+///         value 0), grants quotas to ROLE_A/ROLE_B (ROLE_C gets none),
+///         requires vouchers from VOUCHER_SIGNER (default: deployer),
+///         registers the 2 gwei cap in the Sponsor Registry, and locks
+///         FUND_WEI there. Set TARGET_APP to reuse an existing DemoApp
+///         instead of deploying a fresh one.
+///         Note: forge script cannot talk to the Atlantic RPC (it rejects
+///         forge's block queries); the actual deployment used
+///         tools/deploy.py, which mirrors this script exactly.
 ///           DEPLOYER_PRIVATE_KEY=... ROLE_A=... ROLE_B=... ROLE_C=... \
 ///           forge script script/Deploy.s.sol --rpc-url atlantic --broadcast
 contract Deploy {
@@ -42,29 +41,26 @@ contract Deploy {
         address roleB = vm.envAddress("ROLE_B");
         // ROLE_C is read for completeness; it intentionally receives no quota.
         vm.envAddress("ROLE_C");
-        uint256 quotaA = vm.envOr("QUOTA_A_WEI", uint256(0.01 ether));
-        uint256 quotaB = vm.envOr("QUOTA_B_WEI", uint256(0.01 ether));
-        uint256 fundAmount = vm.envOr("FUND_WEI", uint256(0.03 ether));
+        uint256 quota = vm.envOr("QUOTA_WEI", uint256(0.01 ether));
+        uint256 fundAmount = vm.envOr("FUND_WEI", uint256(0));
         address voucherSigner = vm.envOr("VOUCHER_SIGNER", deployer);
         address registry = vm.envOr("REGISTRY", address(0x6971878D08a820dCd2ac83a879752788aDE4F6C5));
-        uint256 registryCap = vm.envOr("REGISTRY_CAP_WEI", uint256(2 gwei));
+        address targetApp = vm.envOr("TARGET_APP", address(0));
 
         vm.startBroadcast(pk);
 
-        DemoApp app = new DemoApp();
-        QuotaPolicy policy = new QuotaPolicy(registry);
-        policy.setRegistryMaxGasPrice(registryCap);
-        policy.fundAndLock{value: fundAmount}();
-
-        policy.setTargetAllowed(address(app), true);
-        policy.setSelectorAllowed(address(app), DemoApp.accept.selector, true);
-        policy.setSelectorAllowed(address(app), DemoApp.ping.selector, true);
-        policy.setGasCap(1_000_000, 2 gwei);
-        policy.setMaxValue(0);
-        policy.setCooldown(0);
-        policy.setQuota(roleA, quotaA);
-        policy.setQuota(roleB, quotaB);
-        policy.setVoucherConfig(voucherSigner, true);
+        DemoApp app = targetApp == address(0) ? new DemoApp() : DemoApp(targetApp);
+        QuotaPolicy policy = new QuotaPolicy{value: fundAmount}(
+            registry,
+            deployer,
+            address(app),
+            DemoApp.accept.selector,
+            DemoApp.ping.selector,
+            roleA,
+            roleB,
+            quota,
+            voucherSigner
+        );
 
         vm.stopBroadcast();
 

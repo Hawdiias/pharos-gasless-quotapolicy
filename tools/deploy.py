@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""deploy.py — deploy + configure + Registry-integrate QuotaPolicy v2 on
-Pharos Atlantic using the sponsored_tx.py primitives (forge script cannot
-talk to this RPC: it rejects forge's block queries with PARAM_VERIFY_ERROR).
+"""deploy.py — deploy QuotaPolicy v3 on Pharos Atlantic (chain 688689).
 
-Steps (all transactions are plain type-2 at maxFee 1 gwei / priority 0,
-i.e. an effective price of the 1 gwei base fee):
-  0. (optional) withdraw the previous policy's balance back to the deployer
-  1. create DemoApp
-  2. create QuotaPolicy(registry)
-  3. rehearsal configuration (allowlists, gas cap, quotas, vouchers)
-  4. Sponsor Registry integration, mirroring the reference sponsors:
-     setRegistryMaxGasPrice(cap) then fundAndLock{value: lock}()
-  5. verify the Registry state (maxGasPriceOf / lockedBalanceOf)
+v3 deploys + fully configures in ONE transaction (constructor allowlists
+the demo target, sets caps/quotas/voucher signer, registers the 2 gwei
+Sponsor Registry cap, and locks any value sent with the deployment).
 
-Every transaction hash + gasUsed is recorded to the --out JSON file
-incrementally, so a mid-run failure still leaves a full record.
+Two funding modes:
+  direct     Plain type-2 contract creation paid by the deployer;
+             --lock-wei is sent as deployment value and locked in the
+             Registry by the constructor.
+  sponsored  Type-0x53 transaction to the canonical CREATE2 factory
+             (0x4e59...4956C) with the permissionless FaucetSponsor as
+             payer (daily 0.01 PROS allowance; deployment reserves
+             gasLimit x 1 gwei against it). Deployment value is 0, so
+             --lock-wei is locked afterwards via fundAndLock() paid
+             from the deployer's liquid balance. Owner is set explicitly
+             in the constructor, so the factory never owns the policy.
+
+Safety: simulation only unless --broadcast is passed. Simulation runs
+eth_estimateGas and, for sponsored mode, an eth_call of
+FaucetSponsor.willPay(canonical ctx) from the deployer. Keys are read
+from the roles file and never printed.
 
 Usage:
     python3 tools/deploy.py --keys ~/.pharos-burner/roles.json \
-        --withdraw-from 0x<oldPolicy> --lock-wei 1500000000000000 \
-        --registry-cap-gwei 2 --out deploy-v2.json
+        --mode sponsored --lock-wei 100000000000000 \
+        --out deploy-v3.json [--broadcast]
 """
 
 import argparse
@@ -32,27 +38,59 @@ import sponsored_tx as st
 
 GWEI = 10 ** 9
 REGISTRY = "0x6971878D08a820dCd2ac83a879752788aDE4F6C5"
+FACTORY = "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+FAUCET_SPONSOR = "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356"
+DEMO_APP = "0x5bd8b170eea3377a14e86f48e330383313ab426a"  # v2 rehearsal app, reused
+SALT = st.keccak256(b"hawdiias-quotapolicy-v3")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RESERVE_WEI = 4 * 10 ** 14  # deployer keeps at least this much after the lock
 
 
-def load_artifact(name):
-    # out/<Contract>.sol/<Contract>.json
-    path = os.path.join(REPO_ROOT, "out", name, name.split(".")[0] + ".json")
-    with open(path) as f:
-        art = json.load(f)
-    return bytes.fromhex(art["bytecode"]["object"][2:])
+def enc_bytes4(b):
+    return b + b"\x00" * 28
+
+
+def build_initcode(deployer, role_a, role_b, quota_wei):
+    with open(os.path.join(REPO_ROOT, "out", "QuotaPolicy.sol", "QuotaPolicy.json")) as f:
+        creation = bytes.fromhex(json.load(f)["bytecode"]["object"][2:])
+    args = b"".join([
+        st.enc_addr(REGISTRY), st.enc_addr(deployer), st.enc_addr(DEMO_APP),
+        enc_bytes4(st.selector("accept(uint256)")), enc_bytes4(st.selector("ping()")),
+        st.enc_addr(role_a), st.enc_addr(role_b), st.enc_uint(quota_wei),
+        st.enc_addr(deployer),  # voucher signer
+    ])
+    return creation + args
+
+
+def predicted_address(initcode):
+    digest = st.keccak256(b"\xff" + bytes.fromhex(FACTORY[2:]) + SALT + st.keccak256(initcode))
+    return "0x" + digest[-20:].hex()
+
+
+def canonical_ctx(sender, nonce, gas, to, calldata):
+    """ABI-encode the Atlantic v0.19.0 8-field PaymentContext (single call)."""
+    def pad32(b):
+        return b + b"\x00" * ((-len(b)) % 32)
+    call_elem = st.enc_addr(to) + st.enc_uint(0) + st.enc_uint(96) \
+        + st.enc_uint(len(calldata)) + pad32(calldata)
+    calls = st.enc_uint(1) + st.enc_uint(32) + call_elem
+    head = b"".join([
+        st.enc_uint(st.CHAIN_ID), st.enc_addr(sender), st.enc_uint(nonce),
+        st.enc_uint(gas), st.enc_uint(GWEI), st.enc_uint(0),
+        st.enc_uint(256), st.enc_uint(256 + len(calls)),
+    ])
+    return head + calls + st.enc_uint(0)  # empty payerData
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--keys", required=True)
-    ap.add_argument("--withdraw-from", help="previous policy address to drain back to the deployer first")
-    ap.add_argument("--lock-wei", type=int, default=1500000000000000)
-    ap.add_argument("--registry-cap-gwei", type=float, default=2.0)
-    ap.add_argument("--quota-a-wei", type=int, default=10 ** 16)
-    ap.add_argument("--quota-b-wei", type=int, default=10 ** 16)
+    ap.add_argument("--mode", choices=["direct", "sponsored"], default="sponsored")
+    ap.add_argument("--lock-wei", type=int, default=100_000_000_000_000)
+    ap.add_argument("--quota-wei", type=int, default=10 ** 16)
+    ap.add_argument("--gas", type=int, default=2_900_000)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--broadcast", action="store_true",
+                    help="actually send transactions (default: simulate only)")
     args = ap.parse_args()
 
     with open(args.keys) as f:
@@ -61,30 +99,55 @@ def main():
     for name, entry in keys.items():
         priv = bytes.fromhex(entry["privateKey"][2:])
         roles[name] = (priv, st.privkey_to_address(priv))
-    dep_priv, dep_addr = roles["deployer"]
-    record = {"deployer": dep_addr, "txs": []}
+    dep_priv, dep = roles["deployer"]
+    initcode = build_initcode(dep, roles["A"][1], roles["B"][1], args.quota_wei)
+    factory_calldata = SALT + initcode
+    policy = predicted_address(initcode)
+    record = {"mode": args.mode, "deployer": dep, "predictedPolicy": policy,
+              "demoApp": DEMO_APP, "lockWei": args.lock_wei, "txs": []}
 
     def save():
         with open(args.out, "w") as f:
             json.dump(record, f, indent=2)
 
-    def send(to, data, gas, value=0, kind="call"):
-        nonce = st.get_nonce(dep_addr)
-        if to is None:  # contract creation: empty `to` field
-            fields = [st.CHAIN_ID, nonce, 0, GWEI, gas, b"", value, data, []]
-            sighash = st.keccak256(b"\x02" + st.rlp(fields))
-            v, r, s = st.sign(dep_priv, sighash)
-            raw = b"\x02" + st.rlp(fields + [v, r, s])
-        else:
-            raw = st.build_type2(dep_priv, nonce, to, data, gas, value=value, max_fee=GWEI)
+    print(f"[start] deployer {dep} balance {st.get_balance(dep)} wei nonce {st.get_nonce(dep)}")
+    print(f"[start] predicted policy {policy} initcode {len(initcode)} bytes mode {args.mode}")
+
+    # ---- simulation (always) -------------------------------------------
+    est = int(st.rpc("eth_estimateGas", [{
+        "from": dep, "to": FACTORY, "data": "0x" + factory_calldata.hex()}]), 16)
+    record["estimateGas"] = est
+    print(f"[sim] eth_estimateGas(factory deploy) = {est}")
+    if est > args.gas:
+        raise RuntimeError(f"estimate {est} exceeds --gas {args.gas}")
+    if args.mode == "sponsored":
+        ctx = canonical_ctx(dep, st.get_nonce(dep), args.gas, FACTORY, factory_calldata)
+        data = "0x1e0cf379" + st.enc_uint(32).hex() + ctx.hex()
+        out = st.rpc("eth_call", [{"from": dep, "to": FAUCET_SPONSOR,
+                                   "data": data, "gas": hex(args.gas)}, "latest"])
+        record["faucetWillPaySim"] = out
+        print(f"[sim] FaucetSponsor.willPay(ctx) eth_call -> {out}")
+        if int(out, 16) != 1:
+            raise RuntimeError("FaucetSponsor simulation declined; not broadcasting")
+    else:
+        need = args.gas * GWEI + args.lock_wei
+        bal = st.get_balance(dep)
+        print(f"[sim] direct mode needs ~{need} wei, deployer has {bal}")
+        if bal < need:
+            raise RuntimeError("deployer balance too low for direct deployment + lock")
+    save()
+    if not args.broadcast:
+        print("[sim] simulation only; pass --broadcast to deploy")
+        return
+
+    # ---- broadcast -------------------------------------------------------
+    def send(raw, kind):
         txh = st.send_raw(raw)
         rc = st.wait_receipt(txh)
         entry = {"kind": kind, "tx": txh, "status": int(rc["status"], 16),
                  "gasUsed": int(rc["gasUsed"], 16)}
         if rc.get("contractAddress"):
             entry["contract"] = rc["contractAddress"]
-        if to:
-            entry["to"] = to
         record["txs"].append(entry)
         save()
         print(f"[{kind}] tx {txh} status {entry['status']} gas {entry['gasUsed']}")
@@ -92,85 +155,50 @@ def main():
             raise RuntimeError(f"tx {txh} ({kind}) reverted")
         return entry
 
-    def call_data(sig, *abi_args):
-        return st.selector(sig) + b"".join(abi_args)
+    if args.mode == "sponsored":
+        raw = st.build_sponsored(dep_priv, st.get_nonce(dep), FACTORY,
+                                 factory_calldata, args.gas, FAUCET_SPONSOR)
+        send(raw, "deploy:sponsored-create2")
+    else:
+        nonce = st.get_nonce(dep)
+        fields = [st.CHAIN_ID, nonce, 0, GWEI, args.gas, b"", args.lock_wei, initcode, []]
+        sighash = st.keccak256(b"\x02" + st.rlp(fields))
+        v, r, s = st.sign(dep_priv, sighash)
+        entry = send(b"\x02" + st.rlp(fields + [v, r, s]), "deploy:direct-create")
+        policy = entry["contract"]
+        record["policy"] = policy
 
-    print(f"[start] deployer {dep_addr} balance {st.get_balance(dep_addr) / 1e18:.6f} PHRS")
-
-    # ---- step 0: recover the previous policy's balance -------------------
-    if args.withdraw_from:
-        old = args.withdraw_from
-        old_bal = st.get_balance(old)
-        owner = "0x" + st.eth_call(old, "0x" + st.selector("owner()").hex())[-40:]
-        print(f"[withdraw] old policy {old} balance {old_bal / 1e18:.6f} PHRS owner {owner}")
-        if old_bal > 0:
-            if owner.lower() != dep_addr.lower():
-                raise RuntimeError("deployer is not the old policy's owner; cannot withdraw")
-            send(old, call_data("withdraw(address,uint256)", st.enc_addr(dep_addr), st.enc_uint(old_bal)),
-                 100_000, kind="withdraw-old-policy")
-        print(f"[withdraw] deployer balance now {st.get_balance(dep_addr) / 1e18:.6f} PHRS")
-
-    # ---- steps 1-2: deploy ------------------------------------------------
-    app_code = load_artifact("DemoApp.sol")
-    app = send(None, app_code, 600_000, kind="create")["contract"]
-    record["app"] = app
-    print(f"[deploy] DemoApp {app}")
-
-    policy_code = load_artifact("QuotaPolicy.sol") + st.enc_addr(REGISTRY)
-    pol_entry = send(None, policy_code, 2_400_000, kind="create")
-    policy = pol_entry["contract"]
+    if args.mode == "sponsored" and args.lock_wei > 0:
+        raw = st.build_type2(dep_priv, st.get_nonce(dep), policy,
+                             st.selector("fundAndLock()"), 150_000,
+                             value=args.lock_wei, max_fee=GWEI)
+        send(raw, "registry:fundAndLock")
     record["policy"] = policy
+
+    # ---- verify on-chain -------------------------------------------------
+    code = st.rpc("eth_getCode", [policy, "latest"])
+    code_bytes = bytes.fromhex(code[2:])
+    checks = {
+        "codeBytes": len(code_bytes),
+        "willPaySelectorPresent": bytes.fromhex("1e0cf379") in code_bytes,
+        "withdrawSelectorPresent": st.selector("withdraw(uint256)") in code_bytes,
+        "claimSelectorPresent": st.selector("claim()") in code_bytes,
+        "owner": "0x" + st.eth_call(policy, "0x" + st.selector("owner()").hex())[-40:],
+        "registryCapWei": st.call_uint(REGISTRY, "maxGasPriceOf(address)", st.enc_addr(policy)),
+        "lockedWei": st.call_uint(REGISTRY, "lockedBalanceOf(address)", st.enc_addr(policy)),
+        "quotaA": st.call_uint(policy, "quotaOf(address)", st.enc_addr(roles["A"][1])),
+        "quotaB": st.call_uint(policy, "quotaOf(address)", st.enc_addr(roles["B"][1])),
+        "targetAllowed": st.call_uint(policy, "targetAllowed(address)", st.enc_addr(DEMO_APP)),
+    }
+    record["verify"] = checks
     save()
-    print(f"[deploy] QuotaPolicy {policy}")
-
-    # ---- step 3: configuration --------------------------------------------
-    accept_sel = st.selector("accept(uint256)")
-    ping_sel = st.selector("ping()")
-    addrA, addrB = roles["A"][1], roles["B"][1]
-    config = [
-        ("setTargetAllowed(address,bool)", (st.enc_addr(app), st.enc_uint(1))),
-        ("setSelectorAllowed(address,bytes4,bool)", (st.enc_addr(app), accept_sel + b"\x00" * 28, st.enc_uint(1))),
-        ("setSelectorAllowed(address,bytes4,bool)", (st.enc_addr(app), ping_sel + b"\x00" * 28, st.enc_uint(1))),
-        ("setGasCap(uint256,uint256)", (st.enc_uint(1_000_000), st.enc_uint(2 * GWEI))),
-        ("setMaxValue(uint256)", (st.enc_uint(0),)),
-        ("setCooldown(uint256)", (st.enc_uint(0),)),
-        ("setQuota(address,uint256)", (st.enc_addr(addrA), st.enc_uint(args.quota_a_wei))),
-        ("setQuota(address,uint256)", (st.enc_addr(addrB), st.enc_uint(args.quota_b_wei))),
-        ("setVoucherConfig(address,bool)", (st.enc_addr(dep_addr), st.enc_uint(1))),
-    ]
-    for sig, abi_args in config:
-        send(policy, call_data(sig, *abi_args), 100_000, kind=f"config:{sig.split('(')[0]}")
-
-    # ---- step 4: Registry integration --------------------------------------
-    cap_wei = int(args.registry_cap_gwei * GWEI)
-    send(policy, call_data("setRegistryMaxGasPrice(uint256)", st.enc_uint(cap_wei)),
-         150_000, kind="registry:setMaxGasPrice")
-
-    dep_bal = st.get_balance(dep_addr)
-    max_lock = dep_bal - RESERVE_WEI - 200_000 * GWEI  # keep reserve + fundAndLock gas
-    lock = min(args.lock_wei, max_lock)
-    if lock < 8 * 10 ** 14:
-        raise RuntimeError(f"deployer balance {dep_bal} too low to lock >= 0.0008 PHRS after reserve")
-    if lock != args.lock_wei:
-        print(f"[registry] lock clamped to {lock} wei by deployer balance")
-    send(policy, call_data("fundAndLock()"), 250_000, value=lock, kind="registry:fundAndLock")
-    record["lockWei"] = lock
-    record["registryCapWei"] = cap_wei
-
-    # ---- step 5: verify -----------------------------------------------------
-    reg_cap = st.call_uint(REGISTRY, "maxGasPriceOf(address)", st.enc_addr(policy))
-    reg_lock = st.call_uint(REGISTRY, "lockedBalanceOf(address)", st.enc_addr(policy))
-    pol_lock = st.call_uint(policy, "lockedBalance()")
-    record["registryState"] = {"maxGasPriceOf": reg_cap, "lockedBalanceOf": reg_lock,
-                               "policyLockedBalance": pol_lock}
-    record["deployerBalanceAfter"] = st.get_balance(dep_addr)
-    save()
-    print(f"[verify] REG.maxGasPriceOf(policy) = {reg_cap} | REG.lockedBalanceOf(policy) = {reg_lock} "
-          f"| policy.lockedBalance() = {pol_lock}")
-    assert reg_cap == cap_wei, "registry cap mismatch"
-    assert reg_lock == lock and pol_lock == lock, "registry lock mismatch"
-    print(f"[done] deployer balance after: {record['deployerBalanceAfter'] / 1e18:.6f} PHRS")
-    print(f"[done] record written to {args.out}")
+    print(f"[verify] {json.dumps(checks)}")
+    assert checks["codeBytes"] > 0 and checks["willPaySelectorPresent"]
+    assert checks["withdrawSelectorPresent"] and checks["claimSelectorPresent"]
+    assert checks["owner"].lower() == dep.lower(), "owner mismatch"
+    assert checks["registryCapWei"] == 2 * GWEI, "registry cap mismatch"
+    assert checks["lockedWei"] == args.lock_wei, "locked balance mismatch"
+    print(f"[done] QuotaPolicy v3 at {policy}; record in {args.out}")
 
 
 if __name__ == "__main__":

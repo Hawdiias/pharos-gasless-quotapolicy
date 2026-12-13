@@ -15,14 +15,16 @@ decision, so its behaviour can be audited from receipts alone.
 
 | Layer | Rule | Denial code |
 |---|---|---|
+| Caller binding | `ctx.sender` must equal `msg.sender` — the node calls `willPay` as the recovered sender, so a direct caller can only ever debit its own quota | `CALLER_MISMATCH` |
+| Single call | Exactly one call with at least a 4-byte selector; no batch smuggling past the allowlists | `CALLS` |
 | Quota allocation | Only accounts with a quota allocation can be sponsored at all (zero-quota accounts — the challenge's "Account C" role — are always denied) | `NO_QUOTA` |
 | Target allowlist | Sponsored calls may only reach approved contracts | `TARGET_NOT_ALLOWED` |
 | Selector allowlist | …and only approved functions on those contracts | `SELECTOR_NOT_ALLOWED` |
 | Value cap | Sponsored calls carry at most `maxValue` PHRS (default 0) | `VALUE_NOT_ALLOWED` |
 | Per-call gas cap | Gas limit and fee cap are both capped, so an inflated gas limit can't lock up the budget — this is exactly how the reference FaucetSponsor rejects requests on Atlantic | `GAS_CAP` |
 | Worst-case quota accounting | An approval reserves `gasLimit × maxFeePerGas` against the sender's quota (the reference sponsor's rule); if that exceeds the remaining quota, the call is denied | `COST_OVER_QUOTA` |
-| Cooldown | Optional minimum interval between one account's sponsored calls | `COOLDOWN` |
-| Voucher verification | Optional: `payerData` must carry an unexpired EIP-191 voucher from a trusted signer, bound to (sender, target, selector, expiry, this contract, chain) — a voucher issued for one account/context cannot be replayed by another | `VOUCHER_INVALID` |
+| Cooldown | Optional minimum **nonce gap** between one account's approved calls — deterministic, derived from the signed context (v2 used `block.timestamp`; see v3 notes) | `COOLDOWN` |
+| Voucher verification | Optional: `payerData` must carry a single-use EIP-191 voucher from a trusted signer, bound to (sender, target, selector, maxNonce, this contract, chain) and valid while `ctx.nonce <= maxNonce` — a voucher issued for one account/context cannot be replayed by another, or twice | `VOUCHER_INVALID` |
 
 A denial is pure: it returns `false`, emits `SponsorshipDenied`, and never
 touches any account's quota.
@@ -44,13 +46,16 @@ touches any account's quota.
 ## Repository layout
 
 ```
-src/IPaymentContext.sol   the 8-field PaymentContext + IWillPay interface
+src/ISponsor.sol          canonical Atlantic v0.19.0 PaymentContext + willPay
+src/ISponsorRegistry.sol  Sponsor Registry interface incl. withdraw/claim exit
 src/QuotaPolicy.sol       the policy contract (this is the deliverable)
 src/DemoApp.sol           demo target: accept(n>0) succeeds, accept(0) reverts
-test/QuotaPolicy.t.sol    14 Foundry unit tests, zero external dependencies
+test/QuotaPolicy.t.sol    22 Foundry unit tests, zero external dependencies
 script/Deploy.s.sol       deployment + rehearsal configuration
 tools/sponsored_tx.py     dependency-free type-0x53 builder/signer/submitter
-tools/rehearse.py         full on-chain proof flow (deploy → activate → cases)
+tools/deploy.py           v3 deployment (simulate-by-default; direct or
+                          FaucetSponsor-sponsored CREATE2) + verification
+tools/rehearse.py         v2 on-chain proof flow (deploy → activate → cases)
 SUBMISSION_PROOF.md       account/quota snapshots, tx hashes, fee attribution
 ```
 
@@ -76,19 +81,20 @@ transactions until it has been funded once** (the node answers
 a small transfer first, mirroring how the challenge accounts arrive
 pre-activated with a diagnostic balance.
 
-> **Interface note.** The guide specifies `willPay(PaymentContext)` with 8
-> fields but does not publish the field layout. The layout in
-> `IPaymentContext.sol` mirrors the values observable in a type-0x53
-> transaction (payer, sender, target, selector, value, gasLimit,
-> maxFeePerGas, payerData) and is isolated in that one file so the canonical
-> layout can be dropped in without touching the policy logic.
+> **Interface note (v3).** Atlantic v0.19.0's canonical context is
+> `willPay((uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes))`
+> — selector `0x1e0cf379` — with fields (chainId, sender, nonce, gasLimit,
+> maxFeePerGas, effectivePriorityFeePerGas, calls[], payerData). v2 shipped a
+> custom struct layout guessed from the guide, which the node would never
+> call; v3 implements the canonical interface in `src/ISponsor.sol`.
 
 ## Run the unit tests
 
 ```bash
 forge test
-# 14 passed — approvals, every denial path, cooldown, voucher accept/reject,
-# and the revert-consumes-quota accounting rule.
+# 22 passed — canonical selector, caller binding, approvals, every denial
+# path, nonce-gap cooldown, voucher accept/reject/replay, registry
+# integration, vault withdraw/claim exit, and the revert-consumes-quota rule.
 ```
 
 ## Reproduce the on-chain proof (Atlantic Testnet)
@@ -119,7 +125,26 @@ summarised in `SUBMISSION_PROOF.md`.
 
 ## Status
 
-Unit tests: **14/14 passing**. QuotaPolicy v2 is deployed on Atlantic at
+Unit tests: **22/22 passing**.
+
+**v3 (2026-12-14)** fixes the four blockers from organizer review of v2:
+(1) canonical Atlantic v0.19.0 `willPay` ABI/selector `0x1e0cf379` replacing
+v2's custom struct; (2) caller binding `ctx.sender == msg.sender`;
+(3) determinism — no `block.timestamp`/`block.number` reads in `willPay`
+(cooldown is now a nonce-gap rule, voucher expiry a max-nonce bound, vouchers
+single-use); (4) vault exit — owner-only `withdraw(uint256)`/`claim()`
+wrappers around the Registry two-phase exit. Deployment is one
+constructor-configured transaction (`tools/deploy.py`, simulate-by-default);
+the deployer burner's liquid balance (~0.00024 PROS) does not cover the
+~2.75M-gas deployment at the 1 gwei base fee and v2's ~0.004163 PROS lock is
+trapped by blocker (4), so the v3 deployment transaction is prepared and
+simulation-verified (FaucetSponsor `willPay` preview approves a sponsored
+CREATE2 deployment at predicted address
+`0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e`) pending a funding decision —
+faucet top-up or organizer funding. This section will be updated with the
+deployment tx once broadcast.
+
+QuotaPolicy v2 is deployed on Atlantic at
 `0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab` with Sponsor Registry
 integration (2 gwei cap, ~0.004163 PHRS locked — below the registry water
 level, so organizer funding is requested to run boundaries against the
