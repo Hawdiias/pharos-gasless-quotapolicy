@@ -133,16 +133,20 @@ v2's custom struct; (2) caller binding `ctx.sender == msg.sender`;
 (3) determinism — no `block.timestamp`/`block.number` reads in `willPay`
 (cooldown is now a nonce-gap rule, voucher expiry a max-nonce bound, vouchers
 single-use); (4) vault exit — owner-only `withdraw(uint256)`/`claim()`
-wrappers around the Registry two-phase exit. Deployment is one
-constructor-configured transaction (`tools/deploy.py`, simulate-by-default);
-the deployer burner's liquid balance (~0.00024 PROS) does not cover the
-~2.75M-gas deployment at the 1 gwei base fee and v2's ~0.004163 PROS lock is
-trapped by blocker (4), so the v3 deployment transaction is prepared and
-simulation-verified (FaucetSponsor `willPay` preview approves a sponsored
-CREATE2 deployment at predicted address
-`0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e`) pending a funding decision —
-faucet top-up or organizer funding. This section will be updated with the
-deployment tx once broadcast.
+wrappers around the Registry two-phase exit. **v3 is deployed on Atlantic**
+at `0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e` via a FaucetSponsor-paid
+type-0x53 sponsored CREATE2 transaction (deploy tx
+`0x414db8edf02601ffa51d14aeb12904e7b82e2ca184a426f391eca0cab3bc7231`),
+constructor-configured in one transaction (`tools/deploy.py`,
+simulate-by-default): Sponsor Registry cap set to **2 gwei**, **0.0001 PROS
+locked** (fundAndLock tx
+`0x41ea273df03e2bef3d476fd543ab1b2a06151bc42e7990ffaff110499120c406`;
+burner-balance limit — organizer funding requested to clear the registry
+water level so boundaries can run against the policy itself). Verified
+on-chain after deployment: `willPay`/`withdraw(uint256)`/`claim()` selectors
+present in bytecode, owner = deployer, registry cap == 2 gwei, locked ==
+0.0001 PROS, rehearsal quotas set, demo target allowlisted. Full record in
+`deploy-v3.json`.
 
 QuotaPolicy v2 is deployed on Atlantic at
 `0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab` with Sponsor Registry

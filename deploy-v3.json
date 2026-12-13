@@ -1,0 +1,37 @@
+{
+  "mode": "sponsored",
+  "deployer": "0xbf0c0f6571c562d40f75044672bf8100fd2cc37f",
+  "predictedPolicy": "0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e",
+  "demoApp": "0x5bd8b170eea3377a14e86f48e330383313ab426a",
+  "lockWei": 100000000000000,
+  "txs": [
+    {
+      "kind": "deploy:sponsored-create2",
+      "tx": "0x414db8edf02601ffa51d14aeb12904e7b82e2ca184a426f391eca0cab3bc7231",
+      "status": 1,
+      "gasUsed": 2172074
+    },
+    {
+      "kind": "registry:fundAndLock",
+      "tx": "0x41ea273df03e2bef3d476fd543ab1b2a06151bc42e7990ffaff110499120c406",
+      "status": 1,
+      "gasUsed": 74718,
+      "note": "retry with 120k gas limit; first attempt rejected INSUFFICIENT_BALANCE at 150k limit (upfront 0.00025 > balance 0.000240129), no tx landed"
+    }
+  ],
+  "estimateGas": 2747180,
+  "faucetWillPaySim": "0x0000000000000000000000000000000000000000000000000000000000000001",
+  "policy": "0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e",
+  "verify": {
+    "codeBytes": 8487,
+    "willPaySelectorPresent": true,
+    "withdrawSelectorPresent": true,
+    "claimSelectorPresent": true,
+    "owner": "0xbf0c0f6571c562d40f75044672bf8100fd2cc37f",
+    "registryCapWei": 2000000000,
+    "lockedWei": 100000000000000,
+    "quotaA": 10000000000000000,
+    "quotaB": 10000000000000000,
+    "targetAllowed": 1
+  }
+}
