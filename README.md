@@ -56,6 +56,8 @@ tools/sponsored_tx.py     dependency-free type-0x53 builder/signer/submitter
 tools/deploy.py           v3 deployment (simulate-by-default; direct or
                           FaucetSponsor-sponsored CREATE2) + verification
 tools/rehearse.py         v2 on-chain proof flow (deploy → activate → cases)
+tools/v3_proofs.py        boundary proofs against funded v3 itself (simulate-by-default)
+v3-proof-results.json     machine-readable v3 proof record (snapshots + receipts)
 SUBMISSION_PROOF.md       account/quota snapshots, tx hashes, fee attribution
 ```
 
@@ -138,15 +140,50 @@ at `0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e` via a FaucetSponsor-paid
 type-0x53 sponsored CREATE2 transaction (deploy tx
 `0x414db8edf02601ffa51d14aeb12904e7b82e2ca184a426f391eca0cab3bc7231`),
 constructor-configured in one transaction (`tools/deploy.py`,
-simulate-by-default): Sponsor Registry cap set to **2 gwei**, **0.0001 PROS
-locked** (fundAndLock tx
-`0x41ea273df03e2bef3d476fd543ab1b2a06151bc42e7990ffaff110499120c406`;
-burner-balance limit — organizer funding requested to clear the registry
-water level so boundaries can run against the policy itself). Verified
-on-chain after deployment: `willPay`/`withdraw(uint256)`/`claim()` selectors
-present in bytecode, owner = deployer, registry cap == 2 gwei, locked ==
-0.0001 PROS, rehearsal quotas set, demo target allowlisted. Full record in
+simulate-by-default): Sponsor Registry cap set to **2 gwei**, 0.0001 PROS
+locked initially (fundAndLock tx
+`0x41ea273df03e2bef3d476fd543ab1b2a06151bc42e7990ffaff110499120c406`).
+Verified on-chain after deployment: `willPay`/`withdraw(uint256)`/`claim()`
+selectors present in bytecode, owner = deployer, registry cap == 2 gwei,
+rehearsal quotas set, demo target allowlisted. Full record in
 `deploy-v3.json`.
+
+**Organizer funding + proofs against v3 itself (2026-12-14).** v3 passed the
+organizers' source + deployed-bytecode audit; they locked **45 PROS** into
+the Sponsor Registry for it (lock tx
+`0x837e804a9cd3a7237cad8582edbabadf3760e940f92cc2fe98efd71c37762eda`,
+block 34,598,847; locked balance 45.0001 PROS at the 2 gwei cap — verified
+on-chain before running proofs). Boundary proofs then ran with QuotaPolicy
+v3 as the type-0x53 payer (`tools/v3_proofs.py`, simulate-by-default;
+full record `v3-proof-results.json`, write-up `SUBMISSION_PROOF.md` §10):
+
+- **Control** B `accept(7)`: tx
+  `0xfbe9f6d4dbb873c383ff6ab9756828179ca73ea393867da9de0f9947d17c745d`
+  (block 34,602,573, status 1, gasUsed 153,574) — B paid 0, quota
+  0.0097 → 0.0094 PROS (−300,000 × 1 gwei reservation), locked balance
+  debited exactly gasUsed × 1 gwei. (First attempt at a 150,000 gas limit
+  ran out of gas in the app call — tx `0x4ff7e01d…ac9b4`, status 0 — because
+  `willPay`'s storage writes need the headroom; quota was still debited,
+  consistent with the approved-then-reverted rule. Rerun at 300,000.)
+- **Zero-quota decline** C `accept(1)`: tx
+  `0x46787455b484dc7c3a3efe7bfd1d2c1e97004a88b78d58022e54712a31df9762`
+  (block 34,602,420, status 0, gasUsed 30,514) — declined `NO_QUOTA`,
+  no quota touched, locked balance unchanged, C paid its own gas.
+- **Revert-burn** B `accept(0)`: tx
+  `0x8574031c1d78b8f2d5e8ca35dd943409c5ff9e63302849e8f8c2e0f1b50b078e`
+  (block 34,602,458, status 0 app revert, gasUsed 85,664) — quota still
+  debited 0.00985 → 0.0097 PROS, B paid 0, payer charged from the lock.
+- **Caller binding** C calls `willPay` naming B: tx
+  `0xf872b1224bcf345e97344f0548687b6e175bc9f930130b2213625e84537c4ba6`
+  (block 34,602,513, status 1) — `SponsorshipDenied` reason 9
+  (`CALLER_MISMATCH`) in the receipt, B's quota untouched.
+- **Preflight evidence** (`checkWillPay` eth_call): 1,500,000-gas context
+  denied `GAS_CAP` (reason 5); consumed control voucher replayed denied
+  `VOUCHER_INVALID` (reason 8, single-use).
+
+Total payer fees across the proof run: 0.000389238 PROS; locked balance
+afterwards 44.999710762 PROS, cap still 2 gwei. The vault stays locked
+until judging finishes, per organizer instruction.
 
 QuotaPolicy v2 is deployed on Atlantic at
 `0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab` with Sponsor Registry

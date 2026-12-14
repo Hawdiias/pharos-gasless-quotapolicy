@@ -249,3 +249,54 @@ against ChallengeSponsor, while QuotaPolicy v2
 (`0x8086d0e3570bf8bde9191b6d26b5e2df64b22bab`, 2 gwei registry cap,
 ~0.004163 PHRS locked) awaits organizer funding above the registry water
 level to run the same boundaries against the custom policy itself.
+
+## 10. Organizer funding + boundary proofs against QuotaPolicy v3 itself (2026-12-14)
+
+QuotaPolicy v3 `0xb96b4bec94d26fc3361f0a2e2493d4f2fb92b31e` (commit
+`c0f8550`, deployed 2026-12-14 via FaucetSponsor-paid sponsored CREATE2,
+deploy tx `0x414db8edf02601ffa51d14aeb12904e7b82e2ca184a426f391eca0cab3bc7231`)
+passed the organizers' source + deployed-bytecode audit of the four v2
+blockers (canonical `willPay` selector `0x1e0cf379`, caller binding,
+determinism, vault exit). The organizers locked **45 PROS** into the
+Sponsor Registry for v3: lock tx
+`0x837e804a9cd3a7237cad8582edbabadf3760e940f92cc2fe98efd71c37762eda`
+(block 34,598,847, from Event Treasury
+`0xAD03fE9B8b61a5b8a840F092E993370e214cEC6B`).
+
+Pre-proof verification (Atlantic, block 34,602,353): `lockedBalanceOf(v3)`
+= **45.0001 PROS**, `maxGasPriceOf(v3)` = **2 gwei**, owner =
+`0xbf0c0f6571c562d40f75044672bf8100fd2cc37f`, vouchers required (signer =
+owner), per-call caps 1,000,000 gas / 2 gwei, quotas: rehearsal A
+`0xc5e943f32be35e3dfb54df5b7fe7d68ef2abc9ac` 0.01 PROS, B
+`0x80219552e1b6452ddbdc0ea9884da9456a5da89c` 0.01 PROS, C
+`0xbcd6a2b7a9aad500c7044ef596ff9f4b38098754` 0. DemoApp
+`0x5bd8b170eea3377a14e86f48e330383313ab426a` allowlisted
+(`accept(uint256)`, `ping()`).
+
+Proof run: `tools/v3_proofs.py` (simulate-by-default; every case first
+simulated via `checkWillPay` eth_call from the real sender). Approved
+cases: gasLimit 300,000, maxFeePerGas 1 gwei, reservation 0.0003 PROS
+against quota; single-use maxNonce voucher in `payerData`. Full
+machine-readable record with before/after snapshots:
+`v3-proof-results.json`.
+
+| Case | Tx | Block | Status | Evidence |
+|---|---|---|---|---|
+| Control — B `accept(7)`, payer = v3 | `0xfbe9f6d4dbb873c383ff6ab9756828179ca73ea393867da9de0f9947d17c745d` | 34,602,573 | 1 | type 0x53, gasUsed 153,574, receipt payer = v3, **B paid 0 wei**, B quota 0.0097 → 0.0094 PROS (−reservation), locked 44.999864336 → 44.999710762 PROS (−gasUsed × 1 gwei exactly), DemoApp count 0 → 1, total 7. |
+| Control first attempt — B `accept(7)` at 150,000 gas | `0x4ff7e01dbb2a6e9dc9107c93bf750a40b8ff46da50e3ac9d039eec99a85ac9b4` | 34,602,377 | 0 | Out of gas in the app call (`willPay` storage writes: quota, lastNonce, voucherUsed) — gasUsed 150,000, B paid 0, quota 0.01 → 0.00985 PROS still debited, locked debited 0.00015 PROS. Approved-then-failed still burns quota + payer gas; rerun above at 300,000. |
+| Zero-quota decline — C `accept(1)`, payer = v3 | `0x46787455b484dc7c3a3efe7bfd1d2c1e97004a88b78d58022e54712a31df9762` | 34,602,420 | 0 | Simulated `checkWillPay` = (false, `NO_QUOTA`=1). Included and charged to sender: C paid 30,514 × 1 gwei (balance 0.0001 → 0.000069486 PROS), no logs, all quotas untouched, locked balance unchanged. |
+| Revert-burn — B `accept(0)`, payer = v3 | `0x8574031c1d78b8f2d5e8ca35dd943409c5ff9e63302849e8f8c2e0f1b50b078e` | 34,602,458 | 0 (app revert) | gasUsed 85,664, `SponsorshipApproved` log present, B quota 0.00985 → 0.0097 PROS, B paid 0, locked debited 85,664 × 1 gwei. Approved-then-reverted still consumes quota + payer gas, against our own policy. |
+| Caller binding — C calls `willPay` naming B | `0xf872b1224bcf345e97344f0548687b6e175bc9f930130b2213625e84537c4ba6` | 34,602,513 | 1 | Direct self-paid call (gasUsed 29,491, paid by C); receipt carries `SponsorshipDenied` with reason **9 (`CALLER_MISMATCH`)**; B's quota and the locked balance untouched. A direct caller cannot debit another account's quota. |
+| Gas cap (preflight) | — | — | — | `checkWillPay` eth_call from B with gasLimit 1,500,000 → (false, `GAS_CAP`=5); per-call cap 1,000,000 gas / 2 gwei. |
+| Voucher replay (preflight) | — | — | — | Consumed control voucher presented again via `checkWillPay` → (false, `VOUCHER_INVALID`=8); vouchers are single-use and maxNonce-bound. |
+
+Fee attribution: approved cases debit quota at worst-case reservation
+(gasLimit × maxFeePerGas) while the Registry lock is debited the actual
+fee (gasUsed × effective price, 1 gwei); sender balance delta is 0.
+Declined-but-included cases charge the sender and touch neither quota
+nor lock. Total payer fees for the run: **0.000389238 PROS**; final
+locked balance **44.999710762 PROS**, registry cap unchanged at 2 gwei,
+B quota 0.0094 PROS, A quota untouched at 0.01 PROS. Per organizer
+instruction the vault stays locked until judging finishes; afterwards
+the remaining PROS exits via `withdraw(uint256)`/`claim()` and returns
+to the Event Treasury.
